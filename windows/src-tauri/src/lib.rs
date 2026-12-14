@@ -103,9 +103,19 @@ pub fn run() {
         tauri::webview::WebviewBuilder::new("manager", tauri::WebviewUrl::App("index.html".into()))
           .disable_drag_drop_handler()
           .on_navigation(|url| {
-            url.scheme() == "tauri"
+            let internal = url.scheme() == "tauri"
               || url.domain() == Some("tauri.localhost")
-              || (cfg!(dev) && url.host_str() == Some("localhost"))
+              || (cfg!(dev) && url.host_str() == Some("localhost"));
+            if !internal {
+              // Links that would leave the manager UI (connect/OAuth pages)
+              // open in the default system browser, not inside the switcher.
+              manager::open_in_default_browser(url);
+            }
+            internal
+          })
+          .on_new_window(|url, _features| {
+            manager::open_in_default_browser(&url);
+            tauri::webview::NewWindowResponse::Deny
           });
 
       let _manager_wv = main_window.add_child(

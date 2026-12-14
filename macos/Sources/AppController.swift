@@ -191,12 +191,16 @@ final class WarmMuseView: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     let isMuseOrAuth = url == nil
       || url?.absoluteString == "about:blank"
       || host == "muse.ai" || host.hasSuffix(".muse.ai")
-      || host == "meta.com" || host.hasSuffix(".meta.com")
+      || host == "accountscenter.meta.com"
       || host == "facebook.com" || host.hasSuffix(".facebook.com")
-      || host.contains("google.com") || host.contains("apple.com")
+      || host == "accounts.google.com" || host == "appleid.apple.com"
 
     if !isMuseOrAuth, let externalUrl = url {
-      NSWorkspace.shared.open(externalUrl)
+      // New-tab/window requests go to the default system browser.
+      // Only http/https is ever handed to the OS.
+      if externalUrl.scheme == "http" || externalUrl.scheme == "https" {
+        NSWorkspace.shared.open(externalUrl)
+      }
       return nil
     }
 
@@ -316,6 +320,24 @@ final class WarmMuseView: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     if navigationAction.shouldPerformDownload {
       decisionHandler(.download)
       return
+    }
+    // Main-frame navigation away from Muse/auth hosts (e.g. connect/OAuth
+    // links) opens in the default system browser instead of replacing the
+    // Muse page inside the switcher. Popup windows keep browsing inside.
+    if webView === self.webView,
+       navigationAction.targetFrame?.isMainFrame == true,
+       let url = navigationAction.request.url,
+       url.scheme == "http" || url.scheme == "https" {
+      let host = (url.host ?? "").lowercased()
+      let isInternal = host == "muse.ai" || host.hasSuffix(".muse.ai")
+        || host == "accountscenter.meta.com"
+        || host == "facebook.com" || host.hasSuffix(".facebook.com")
+        || host == "accounts.google.com" || host == "appleid.apple.com"
+      if !isInternal {
+        NSWorkspace.shared.open(url)
+        decisionHandler(.cancel)
+        return
+      }
     }
     decisionHandler(.allow)
   }
@@ -465,7 +487,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
   private let skillsDir: URL
   private var store: MuseStoreFile
 
-  private var activeSection: String = "accounts"
+  private var activeSection: String = "office"
   private var activeAccountId: String?
   private var activeGroupId: String?
   private var modalOpen: Bool = false
@@ -2630,7 +2652,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
       return try toJsonObj(persistAndEmit())
 
     case "openExternalUrl":
-      if let s = args.first as? String, let u = URL(string: s) { NSWorkspace.shared.open(u) }
+      if let s = args.first as? String, let u = URL(string: s),
+         u.scheme == "http" || u.scheme == "https" { NSWorkspace.shared.open(u) }
       return true
 
     case "revealDownload":

@@ -38,6 +38,38 @@ const ACCOUNT_SUBBAR_HEIGHT: f64 = 78.0;
 const SPLIT_HEADER_HEIGHT: f64 = 32.0;
 const SPLIT_DIVIDER_WIDTH: f64 = 6.0;
 const MAX_WARM_VIEWS: usize = 8;
+
+/// Hosts that must stay inside the account webview (Muse itself + login flows).
+/// Everything else http/https is handed to the default system browser so
+/// connect/OAuth links that need a new tab work outside the switcher.
+pub(crate) fn is_internal_webview_url(url: &Url) -> bool {
+  if url.scheme() == "about" || url.scheme() == "blob" || url.scheme() == "data" {
+    return true;
+  }
+  if url.scheme() != "http" && url.scheme() != "https" {
+    return false;
+  }
+  let host = url.host_str().unwrap_or("").to_ascii_lowercase();
+  host == "muse.ai"
+    || host.ends_with(".muse.ai")
+    || host == "accountscenter.meta.com"
+    || host == "facebook.com"
+    || host.ends_with(".facebook.com")
+    || host == "accounts.google.com"
+    || host == "appleid.apple.com"
+}
+
+/// Open an http/https URL in the default system browser. Other schemes
+/// (file:, custom protocols, ...) are never handed to the OS.
+pub(crate) fn open_in_default_browser(url: &Url) -> bool {
+  if url.scheme() == "http" || url.scheme() == "https" {
+    let _ = open::that(url.as_str());
+    true
+  } else {
+    false
+  }
+}
+
 const AUTO_ROUTE_COOLDOWN_MS: i64 = 45_000;
 
 struct WarmEntry {
@@ -108,7 +140,7 @@ impl AppManager {
         store_path,
         skills_dir,
         store,
-        active_section: "accounts".into(),
+        active_section: "office".into(),
         active_account_id,
         active_group_id,
         modal_open: false,
@@ -574,7 +606,23 @@ impl AppManager {
     .initialization_script(muse_scripts::BACKGROUND_RAF_INIT_JS)
     .initialization_script(muse_scripts::BACKGROUND_SUSPEND_INIT_JS)
     .initialization_script(muse_scripts::NET_HOOK_INIT_JS)
-    .initialization_script(muse_scripts::RUNTIME_INIT_JS);
+    .initialization_script(muse_scripts::RUNTIME_INIT_JS)
+    .on_navigation(|url| {
+      if is_internal_webview_url(url) {
+        true
+      } else {
+        // External navigation (e.g. connect/OAuth links) goes to the
+        // default system browser instead of replacing the Muse page.
+        open_in_default_browser(url);
+        false
+      }
+    })
+    .on_new_window(|url, _features| {
+      // window.open / target=_blank: hand http/https to the default
+      // system browser; never spawn a switcher window for it.
+      open_in_default_browser(&url);
+      tauri::webview::NewWindowResponse::Deny
+    });
 
     if let Some(tz) = acc.timezone.as_deref().filter(|s| !s.trim().is_empty()) {
       builder = builder.initialization_script(&muse_scripts::timezone_override_js(tz));
@@ -1817,7 +1865,9 @@ impl AppManager {
 
       "openExternalUrl" => {
         if let Some(u) = arg0.as_str().filter(|s| !s.is_empty()) {
-          let _ = open::that(u);
+          if let Ok(parsed) = Url::parse(u) {
+            open_in_default_browser(&parsed);
+          }
         }
         Ok(Value::Bool(true))
       }

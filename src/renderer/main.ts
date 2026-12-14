@@ -28,6 +28,7 @@ import {
 import { loadLanguagePref, resolveLang, saveLanguagePref, t } from "./i18n";
 import { applyEnglishDomPass, pickLocalizedReleaseNotes, translateZhToEn } from "./i18n-dom";
 import { BRAND_LOGO_SVG, ICO } from "./icons";
+import { renderOfficeStage } from "./office-exact";
 
 const api: MuseDesktopApi = createNativeMuseApi();
 let snapshot: ManagerSnapshot | null = null;
@@ -732,6 +733,11 @@ function renderTopBar(): string {
       </div>
 
       <nav class="topbar-nav" data-no-drag="1">
+        <button class="nav-pill ${sec === "office" ? "active" : ""}" data-nav="office" title="Kantor virtual semua akun">
+          ${ICO.accounts}
+          <span>Kantor</span>
+          ${snapshot.accounts.length > 0 ? `<span class="nav-count">${snapshot.accounts.length}</span>` : ""}
+        </button>
         <button class="nav-pill ${sec === "accounts" ? "active" : ""}" data-nav="accounts">
           ${ICO.layers}
           <span>${t("navAccounts", languagePref)}</span>
@@ -3072,6 +3078,7 @@ function render(): void {
 
   let stageHtml = "";
   if (miniMode) stageHtml = `<main class="stage"></main>`;
+  else if (snapshot.activeSection === "office") stageHtml = renderOfficeStage(snapshot);
   else if (snapshot.activeSection === "accounts") stageHtml = renderAccountsStage();
   else if (snapshot.activeSection === "groups") stageHtml = renderGroupStage();
   else if (snapshot.activeSection === "skills_plugins") stageHtml = renderSkillsPluginsStage();
