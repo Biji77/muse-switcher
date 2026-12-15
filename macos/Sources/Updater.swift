@@ -1,7 +1,9 @@
 import AppKit
 import Foundation
 
-private let GITHUB_LATEST_RELEASE_URL = "https://api.github.com/repos/lucaisgrowing/muse-switcher/releases/latest"
+// Fork Kantor Muse (Biji77): updater menunjuk ke fork sendiri, bukan repo
+// resmi upstream, agar update tidak menimpa tampilan kantor virtual.
+private let GITHUB_LATEST_RELEASE_URL = "https://api.github.com/repos/Biji77/muse-switcher/releases/latest"
 
 func cleanVersionString(_ raw: String) -> String {
   var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
