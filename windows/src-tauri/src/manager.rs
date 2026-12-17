@@ -52,7 +52,10 @@ pub(crate) fn is_internal_webview_url(url: &Url) -> bool {
   let host = url.host_str().unwrap_or("").to_ascii_lowercase();
   host == "muse.ai"
     || host.ends_with(".muse.ai")
-    || host == "accountscenter.meta.com"
+    || host == "meta.com"
+    || host.ends_with(".meta.com")
+    || host == "instagram.com"
+    || host.ends_with(".instagram.com")
     || host == "facebook.com"
     || host.ends_with(".facebook.com")
     || host == "accounts.google.com"
@@ -617,11 +620,23 @@ impl AppManager {
         false
       }
     })
-    .on_new_window(|url, _features| {
-      // window.open / target=_blank: hand http/https to the default
-      // system browser; never spawn a switcher window for it.
-      open_in_default_browser(&url);
-      tauri::webview::NewWindowResponse::Deny
+    .on_new_window({
+      let app_nav = app.clone();
+      let label_nav = label.clone();
+      move |url, _features| {
+        // window.open / target=_blank: login popups (muse.ai / Meta /
+        // Google / Apple) must stay in this account webview so the session
+        // lands in the account profile; everything else goes to the
+        // default system browser.
+        if is_internal_webview_url(&url) {
+          if let Some(wv) = app_nav.get_webview(&label_nav) {
+            let _ = wv.navigate(url);
+          }
+        } else {
+          open_in_default_browser(&url);
+        }
+        tauri::webview::NewWindowResponse::Deny
+      }
     });
 
     if let Some(tz) = acc.timezone.as_deref().filter(|s| !s.trim().is_empty()) {
