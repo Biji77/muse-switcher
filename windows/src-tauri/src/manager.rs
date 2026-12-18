@@ -644,14 +644,11 @@ impl AppManager {
           .window_features(features)
           .title("Muse Switcher")
           .inner_size(520.0, 720.0)
-          .on_navigation(|url| {
-            if is_internal_webview_url(url) {
-              true
-            } else {
-              open_in_default_browser(url);
-              false
-            }
-          })
+          // The popup exists only for a login/connect flow: keep every
+          // redirect inside it (callbacks land on domains outside the
+          // internal list, and sending them to the system browser loses
+          // the account session and 404s).
+          .on_navigation(|_url| true)
           .build();
           match popup {
             Ok(window) => return tauri::webview::NewWindowResponse::Create { window },
