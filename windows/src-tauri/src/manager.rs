@@ -58,7 +58,10 @@ pub(crate) fn is_internal_webview_url(url: &Url) -> bool {
     || host.ends_with(".instagram.com")
     || host == "facebook.com"
     || host.ends_with(".facebook.com")
-    || host == "accounts.google.com"
+    || host == "meta.ai"
+    || host.ends_with(".meta.ai")
+    || host == "google.com"
+    || host.ends_with(".google.com")
     || host == "appleid.apple.com"
 }
 
@@ -628,7 +631,10 @@ impl AppManager {
         // Google / Apple) must stay in this account webview so the session
         // lands in the account profile; everything else goes to the
         // default system browser.
-        if is_internal_webview_url(&url) {
+        if url.scheme() == "about" || url.scheme() == "blob" || url.scheme() == "data" {
+          // window.open('') placeholder popup: deny it without navigating,
+          // otherwise the account page itself goes blank/dark.
+        } else if is_internal_webview_url(&url) {
           if let Some(wv) = app_nav.get_webview(&label_nav) {
             let _ = wv.navigate(url);
           }
