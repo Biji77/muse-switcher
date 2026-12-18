@@ -607,7 +607,7 @@ impl AppManager {
       label.clone(),
       tauri::WebviewUrl::External(url),
     )
-    .data_directory(profile_dir)
+    .data_directory(profile_dir.clone())
     .focused(foreground)
     .initialization_script(muse_scripts::BACKGROUND_RAF_INIT_JS)
     .initialization_script(muse_scripts::BACKGROUND_SUSPEND_INIT_JS)
@@ -625,22 +625,40 @@ impl AppManager {
     })
     .on_new_window({
       let app_nav = app.clone();
-      let label_nav = label.clone();
-      move |url, _features| {
-        // window.open / target=_blank: login popups (muse.ai / Meta /
-        // Google / Apple) must stay in this account webview so the session
-        // lands in the account profile; everything else goes to the
-        // default system browser.
-        if url.scheme() == "about" || url.scheme() == "blob" || url.scheme() == "data" {
-          // window.open('') placeholder popup: deny it without navigating,
-          // otherwise the account page itself goes blank/dark.
-        } else if is_internal_webview_url(&url) {
-          if let Some(wv) = app_nav.get_webview(&label_nav) {
-            let _ = wv.navigate(url);
+      let profile_nav = profile_dir.clone();
+      let acc_nav = acc.id.clone();
+      move |url, features| {
+        // window.open popups for login/connect flows (muse.ai / Meta /
+        // Google / Apple, including the empty placeholder popup the connect
+        // flow opens first) need a real popup window sharing this account
+        // profile, otherwise the page script gets null and does nothing.
+        // Everything else goes to the default system browser.
+        if is_internal_webview_url(&url) {
+          let popup_label = format!("popup-{}-{}", acc_nav, now_ms());
+          let popup = tauri::WebviewWindowBuilder::new(
+            &app_nav,
+            popup_label,
+            tauri::WebviewUrl::External(url),
+          )
+          .data_directory(profile_nav.clone())
+          .window_features(features)
+          .title("Muse Switcher")
+          .inner_size(520.0, 720.0)
+          .on_navigation(|url| {
+            if is_internal_webview_url(url) {
+              true
+            } else {
+              open_in_default_browser(url);
+              false
+            }
+          })
+          .build();
+          match popup {
+            Ok(window) => return tauri::webview::NewWindowResponse::Create { window },
+            Err(_) => return tauri::webview::NewWindowResponse::Deny,
           }
-        } else {
-          open_in_default_browser(&url);
         }
+        open_in_default_browser(&url);
         tauri::webview::NewWindowResponse::Deny
       }
     });
